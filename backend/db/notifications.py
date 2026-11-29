@@ -35,16 +35,22 @@ def claim_next(mode: str) -> tuple | None:
     with get_connection() as conn:
         # SKIP LOCKED also protects an active sender holding its delivery row lock.
         # SMTP crashes have an unknowable delivery outcome; preview crashes are safe to retry.
-        conn.execute(
+        recovered = conn.execute(
             "UPDATE email_notifications SET status = %s, claim_token = NULL, "
             "last_error = %s, finished_at = CASE WHEN delivery_mode = 'smtp' THEN now() ELSE NULL END "
             "WHERE notification_id IN (SELECT notification_id FROM email_notifications "
             "WHERE delivery_mode = %s AND status = 'processing' "
-            "AND claimed_at < now() - interval '2 minutes' FOR UPDATE SKIP LOCKED)",
+            "AND claimed_at < now() - interval '2 minutes' FOR UPDATE SKIP LOCKED) "
+            "RETURNING notification_id",
             ("uncertain" if mode == "smtp" else "pending",
              "worker stopped before delivery confirmation" if mode == "smtp" else "preview worker restarted",
              mode),
-        )
+        ).fetchall()
+        for (notification_id,) in recovered:
+            conn.execute(
+                "INSERT INTO notification_attempts(notification_id,status,reason) VALUES (%s,%s,%s)",
+                (notification_id,"uncertain" if mode == "smtp" else "pending","worker interrupted"),
+            )
         row = conn.execute(
             "UPDATE email_notifications SET status = 'processing', claim_token = %s, claimed_at = now(), "
             "attempt_count = attempt_count + 1 WHERE notification_id = ("

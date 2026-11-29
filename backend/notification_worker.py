@@ -1,11 +1,10 @@
 """Durably queued alert emails are submitted independently of Pi event ingestion."""
 
-import logging
-
 import azure.functions as func
 from psycopg.errors import UndefinedTable
 
 from notifications import process_pending
+from system_log import app_log
 
 bp = func.Blueprint()
 
@@ -15,8 +14,8 @@ def deliver_alert_emails(timer: func.TimerRequest) -> None:
     try:
         result = process_pending()
         if result["processed"]:
-            logging.info("Alert email worker: %s", result)
+            app_log("notification_batch",**result)
     except UndefinedTable:
-        logging.warning("Email queue is not initialized yet; apply the database migrations.")
+        app_log("notification_migration_required","warning")
     except Exception:
-        logging.exception("Alert email worker failed; queued notifications remain available for inspection")
+        app_log("notification_worker_failed","error")

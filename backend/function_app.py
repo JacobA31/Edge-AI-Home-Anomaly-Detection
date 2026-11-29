@@ -13,6 +13,7 @@ from api.devices import bp as devices_bp
 from api.events import bp as events_bp
 from api.health import bp as health_bp
 from api.monitoring import bp as monitoring_bp
+from connectivity_worker import bp as connectivity_bp
 from notification_worker import bp as notifications_bp
 
 app = func.FunctionApp()
@@ -26,3 +27,4 @@ app.register_functions(device_commands_bp)
 app.register_functions(consent_bp)
 app.register_functions(notifications_bp)
 app.register_functions(monitoring_bp)
+app.register_functions(connectivity_bp)
