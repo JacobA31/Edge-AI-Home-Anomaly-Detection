@@ -49,10 +49,18 @@ export default function DeviceDashboard({ onSignedOut }: { onSignedOut: (message
   return (
     <>
       {loading ? <p role="status">Loading your devices…</p> : <>
+        <div className="page-heading"><div><p className="eyebrow">At a glance</p><h2>Your home overview</h2>
+          <p className="history-caption">Recent alerts and the latest device check-ins.</p></div>
+          <a className="button-link" href="/devices">View device health</a></div>
+        <dl className="metric-grid">
+          <div><dt>Linked devices</dt><dd>{devices.length}</dd></div>
+          <div><dt>Communicated recently</dt><dd>{devices.filter((d) => d.connection_status === "online").length}</dd></div>
+          <div><dt>Need a connection check</dt><dd>{devices.filter((d) => d.connection_status !== "online").length}</dd></div>
+        </dl>
         {import.meta.env.DEV && <AlertTimingProbe events={events} />}
-        {devices.length > 0 && <LatestAlert event={events[0]} />}
+        {devices.length > 0 && <div className="overview-grid"><LatestAlert event={events[0]} />
+          <RecentAlerts events={events} /></div>}
         <DevicePanel devices={devices} onChanged={refresh} onSignedOut={onSignedOut} />
-        {devices.length > 0 && <RecentAlerts events={events} />}
       </>}
     </>
   );
