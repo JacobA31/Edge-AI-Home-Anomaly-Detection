@@ -48,6 +48,36 @@ How we work (branches, PRs, commits): **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 Monitoring expansion: **[setup, testing and edge coordination](docs/monitoring-setup.md)**.
 Start here before provisioning event credentials or deploying migrations 008–011.
 
+### Local cloud development
+
+After the one-time setup, run **`make dev`** from the repository root to start
+PostgreSQL, apply local migrations, and launch Azurite, the backend and the frontend.
+Open **http://localhost:5173**. Logs are labelled by service and saved in a temporary
+directory. **Ctrl+C** stops the services started by this command; an already-running
+PostgreSQL server is left running.
+The launcher allows local login at both `http://localhost:5173` and
+`http://127.0.0.1:5173`; these origin settings apply only to the launched backend.
+
+**`make dev-check`** runs the same prerequisite checks without starting services.
+`make dev` always runs these checks first and explains anything missing. You need
+Python **3.11** in `backend/.venv` with the backend requirements installed, Node.js
+**22.12+** with `npm ci` completed in `frontend/`, Azure Functions Core Tools **v4**,
+Azurite, and PostgreSQL **16.x** (any minor version). Core Tools and Azurite installed
+globally or cached by the existing `npx --package ...` commands are recognised.
+
+Configure `backend/local.settings.json` using its example: set a **localhost**
+`DATABASE_URL` for an existing database, `AzureWebJobsStorage=UseDevelopmentStorage=true`,
+and `EMAIL_MODE=preview` (or `disabled`). Cloud databases and SMTP mode are refused.
+Ports **5173**, **7071** and **10000–10002** must be free; stop separately launched
+frontend/backend/Azurite sessions before using the launcher.
+
+Postgres.app and standard Homebrew PostgreSQL 16 installations are recognised, as
+are version-16 tools on `PATH`. If the database is stopped, the launcher looks for
+the existing E3/Postgres.app/Homebrew data folder. For another installation, start
+the server yourself or set **`PGDATA`** to its initialized PostgreSQL 16 data folder,
+for example `PGDATA="/path/to/data" make dev`. It does not install tools, initialize
+a cluster or create a database. See the [one-time local setup](docs/monitoring-setup.md).
+
 Run each part locally:
 
 | Part      | Commands |
