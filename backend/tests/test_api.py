@@ -74,6 +74,15 @@ def test_health_is_database_ready(database):
     assert json.loads(reply.get_body())["database"] == "ok"
 
 
+def test_health_failure_does_not_expose_connection_details(monkeypatch):
+    def unavailable():
+        raise RuntimeError("secret connection details")
+    monkeypatch.setattr("api.health.get_connection",unavailable)
+    reply = health(request())
+    assert reply.status_code == 503
+    assert b"secret" not in reply.get_body()
+
+
 def test_function_app_indexes_all_bindings():
     from function_app import app
     names = {function.get_function_name() for function in app.get_functions()}

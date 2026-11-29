@@ -41,6 +41,11 @@ def test_command_and_policy_ack_are_idempotent(household):
         assert conn.execute("SELECT monitoring_state FROM devices").fetchone()[0] == "active"
         count = conn.execute("SELECT count(*) FROM monitoring_history WHERE source = 'command'").fetchone()[0]
         assert count == 1
+    save_event(event(details={"monitoring_state": "muted","physical_muted": True}),token)
+    # a lost reply can be retried after a later local privacy stop
+    assert device_commands.acknowledge("test-pi",token,command["command_id"],True,0)["status"] == "completed"
+    with get_connection() as conn:
+        assert conn.execute("SELECT monitoring_state FROM devices").fetchone()[0] == "muted"
 
 
 def test_withdrawal_cancels_resume_and_blocks_new_collection(household):

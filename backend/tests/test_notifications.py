@@ -71,3 +71,16 @@ def test_worker_crash_requires_review_before_smtp_retry(household,monkeypatch):
     with get_connection() as conn:
         assert conn.execute("SELECT status FROM email_notifications WHERE notification_id = %s",
                             (claim[0],)).fetchone()[0] == "uncertain"
+
+
+def test_automatic_retries_stop_at_limit(household,monkeypatch):
+    monkeypatch.setenv("EMAIL_MODE","smtp")
+    save_event(event("fall"),household["token"])
+    with get_connection() as conn:
+        conn.execute("UPDATE email_notifications SET attempt_count = 5")
+    settings = SMTPSettings("example.invalid",587,"starttls","unused","unused","sender@example.invalid")
+    def fail(*args):
+        raise DeliveryError("temporary failure",retryable=True)
+    monkeypatch.setattr("db.notifications.submit_smtp",fail)
+    claim = claim_next("smtp")
+    assert process_claim(claim,"smtp",settings) == "failed"

@@ -143,6 +143,11 @@ def acknowledge(device_id: str, token: str, command_id: str,
             row = cursor.fetchone()
             if row is None:
                 raise DeviceError("command not found", 404)
+            status = "completed" if succeeded else "failed"
+            if row["status"] == status:
+                return public_command(row)
+            if row["status"] != "delivered":
+                raise DeviceError("command cannot be acknowledged in its current state",409)
             current_policy = device_policy(conn, device_id)
             if row["action"] == "resume" and succeeded and (
                 not current_policy["monitoring_allowed"]
@@ -154,11 +159,6 @@ def acknowledge(device_id: str, token: str, command_id: str,
                 "SELECT physical_muted FROM devices WHERE device_id = %s",(device_id,),
             ).fetchone()[0] is True:
                 raise DeviceError("physical mute is still reported; confirm its release first",409)
-            status = "completed" if succeeded else "failed"
-            if row["status"] == status:
-                return public_command(row)  # A lost acknowledgement response is safe to retry.
-            if row["status"] != "delivered":
-                raise DeviceError("command cannot be acknowledged in its current state", 409)
             cursor.execute(
                 "UPDATE device_commands SET status = %s, finished_at = clock_timestamp() "
                 "WHERE command_id = %s RETURNING *", (status, command_id),
