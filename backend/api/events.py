@@ -83,14 +83,22 @@ def list_events(req: func.HttpRequest) -> func.HttpResponse:
     if not 1 <= limit <= 100:
         return _json({"error": "limit must be a whole number between 1 and 100"}, 400)
 
-    since = None
-    if "since" in req.params:
+    dates = {}
+    for field in ("since","until"):
+        if field not in req.params:
+            continue
         try:
-            since = datetime.fromisoformat(req.params["since"])
-            if since.utcoffset() is None:
+            value = datetime.fromisoformat(req.params[field])
+            if value.utcoffset() is None:
                 raise ValueError("timezone required")
+            dates[field] = value
         except ValueError:
-            return _json({"error": "since must be an ISO 8601 timestamp with a timezone"}, 400)
+            return _json({"error": f"{field} must be an ISO 8601 timestamp with a timezone"},400)
+    if "since" in dates and "until" in dates and dates["since"] >= dates["until"]:
+        return _json({"error": "start must be earlier than end"},400)
+    event_type = req.params.get("event_type")
+    if event_type is not None and event_type not in {"fall","anomaly","inactivity"}:
+        return _json({"error": "choose fall, anomaly or inactivity"},400)
 
     device_id = req.params.get("device_id")
     if device_id is not None and not 1 <= len(device_id) <= 64:
@@ -108,8 +116,8 @@ def list_events(req: func.HttpRequest) -> func.HttpResponse:
 
     try:
         page = get_events(
-            account_id=user["account_id"], limit=limit, since=since, device_id=device_id,
-            alerts_only=alerts_only == "true", cursor=cursor,
+            account_id=user["account_id"], limit=limit,device_id=device_id,
+            alerts_only=alerts_only == "true", cursor=cursor,event_type=event_type,**dates,
         )
     except (Error, RuntimeError):
         logging.exception("Could not retrieve events")

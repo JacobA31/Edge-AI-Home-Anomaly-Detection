@@ -114,7 +114,8 @@ def save_event(event: dict,token: str | None = None) -> bool:
 
 def get_events(account_id: str, limit: int, since: datetime | None = None,
                device_id: str | None = None, alerts_only: bool = False,
-               cursor: tuple[datetime, datetime, UUID] | None = None) -> dict:
+               cursor: tuple[datetime, datetime, UUID] | None = None,
+               event_type: str | None = None,until: datetime | None = None) -> dict:
     """Read an authorized page; stable ordering prevents skips when newer events arrive."""
     conditions = ["EXISTS (SELECT 1 FROM device_memberships m JOIN devices d ON d.device_id = m.device_id "
                   "WHERE m.device_id = events.device_id AND m.account_id = %s "
@@ -126,6 +127,12 @@ def get_events(account_id: str, limit: int, since: datetime | None = None,
     if device_id is not None:
         conditions.append("device_id = %s")
         parameters.append(device_id)
+    if event_type is not None:
+        conditions.append("event_type = %s")
+        parameters.append(event_type)
+    if until is not None:
+        conditions.append("detected_at < %s")
+        parameters.append(until)
     if alerts_only:
         # Filter before limiting: routine status messages must not hide older alerts.
         conditions.append("event_type IN ('fall', 'anomaly', 'inactivity')")
