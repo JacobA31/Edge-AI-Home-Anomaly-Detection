@@ -12,7 +12,7 @@ from db.migrate import apply_migrations
 
 
 @pytest.fixture
-def database(monkeypatch):
+def database(monkeypatch,request):
     url = os.environ.get("E3_TEST_DATABASE_URL")
     if not url:
         pytest.skip("set E3_TEST_DATABASE_URL to an isolated PostgreSQL test server")
@@ -23,7 +23,14 @@ def database(monkeypatch):
     monkeypatch.setenv("EMAIL_MODE","preview")
     monkeypatch.setenv("ALLOW_LEGACY_DEVICE_EVENTS","true")
     monkeypatch.setenv("AUTH_ALLOWED_ORIGINS","http://localhost:5173")
-    apply_migrations()
+    if getattr(request,"param",None) == "legacy":
+        from db import migrate
+        files = sorted(migrate.MIGRATIONS_DIR.glob("*.sql"))
+        with monkeypatch.context() as patch:
+            patch.setattr(migrate,"pending_files",lambda applied: [p for p in files if p.stem[:3] <= "007"])
+            apply_migrations()
+    else:
+        apply_migrations()
     yield
     with psycopg.connect(url,autocommit=True) as conn:
         conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))

@@ -28,7 +28,7 @@ export function HistoryEntry({ item,kind }: { item: HistoryItem; kind: HistoryKi
       : item.source === "message" ? "Confirmed communication received by the server."
         : item.source === "baseline" ? "Start of observation; earlier connectivity is unknown."
           : `Device report via ${item.source.replaceAll("_"," ")}.`}</p>}
-    {item.applied === false && <p className="history-caption">Historical report; a newer device state was retained.</p>}
+    {item.applied === false && <p className="history-caption">Historical report; it did not replace the current device state.</p>}
     {kind === "commands" && <p className="history-caption">{item.finished_at
       ? `Finished: ${new Date(item.finished_at).toLocaleString()}`
       : item.delivered_at ? "Collected by device; result not yet confirmed." : "No device execution confirmed."}</p>}
