@@ -13,7 +13,7 @@ function timeoutLabel(seconds: number): string {
 export default function DeviceStatus({ device }: { device: Device }) {
   const connected = device.connection_status === "online";
   const connection = connected ? "Online" : device.connection_status === "offline"
-    ? "Offline" : "Awaiting first check-in";
+    ? "Offline (inferred)" : "Awaiting first check-in";
   const monitoring = device.monitoring_state === "active" ? "Active" : device.monitoring_state === "muted"
     ? "Muted" : device.monitoring_updated_at ? "Unknown" : "Not reported";
   const monitoringStyle = connected ? device.monitoring_state : "unknown";

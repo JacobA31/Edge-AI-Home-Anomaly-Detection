@@ -39,6 +39,14 @@ def test_rejects_prohibited_and_unbounded_metadata(details):
     assert "private words" not in str(exc.value)
 
 
+def test_existing_edge_summaries_remain_valid():
+    validate_event(sample() | {"details": {"kind": "repeated_impacts","role": "alert","value": 4,
+        "threshold": 3,"unit": "impacts","started_at": "2026-11-28T12:00:00Z",
+        "window_s": 60,"period": "morning"}})
+    validate_event(sample() | {"event_type": "heartbeat","details": {
+        "audio_active": True,"frames_processed": 15,"dropped_samples": 0,"input_overflows": 0}})
+
+
 def test_migrations_are_numbered():
     names = [p.stem for p in sorted(MIGRATIONS_DIR.glob("*.sql"))]
     assert names, "expected at least one migration"

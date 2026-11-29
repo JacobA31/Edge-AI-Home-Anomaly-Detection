@@ -39,7 +39,7 @@ def auth_endpoint(handler):
         except InvalidInput as exc:
             return response({"error": str(exc)}, 400)
         except (Error, RuntimeError):
-            logging.exception("Account request could not be completed")
+            logging.error("account_request_failed")
             return response({"error": "account service unavailable; try again later"}, 503)
     return wrapped
 

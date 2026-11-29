@@ -23,10 +23,6 @@ def save_event(event: dict,token: str | None = None) -> bool:
         if token is not None:
             from db.device_commands import authenticate_device
             authenticate_device(conn,event["device_id"],token,touch=False)
-        elif (os.environ.get("ALLOW_LEGACY_DEVICE_EVENTS","true").lower() != "true"
-              or conn.execute("SELECT 1 FROM device_control_credentials WHERE device_id = %s",
-                              (event["device_id"],)).fetchone()):
-            raise DeviceError("use the per-device event endpoint and credential",401)
         # A device must exist before its events can reference it. Both inserts
         # share a transaction, so a failed event does not leave a partial save.
         conn.execute(
@@ -38,6 +34,12 @@ def save_event(event: dict,token: str | None = None) -> bool:
             "SELECT consent_state, consent_updated_at FROM devices WHERE device_id = %s FOR UPDATE",
             (event["device_id"],),
         ).fetchone()
+        if token is None and (
+            os.environ.get("ALLOW_LEGACY_DEVICE_EVENTS","true").lower() != "true"
+            or conn.execute("SELECT 1 FROM device_control_credentials WHERE device_id = %s",
+                            (event["device_id"],)).fetchone()
+        ):
+            raise DeviceError("use the per-device event endpoint and credential",401)
         # Already saved events remain safe to retry after withdrawal. No new data
         # or notifications are created, and the device is not marked seen again.
         if conn.execute("SELECT 1 FROM events WHERE event_id = %s", (event["event_id"],)).fetchone():
@@ -103,7 +105,7 @@ def save_event(event: dict,token: str | None = None) -> bool:
                     "RETURNING device_id",
                     (state, reported_at, event["device_id"], reported_at, reported_at, state),
                 ).fetchone() is not None
-                if previous != state or event["event_type"] != "heartbeat":
+                if (applied and previous != state) or event["event_type"] != "heartbeat":
                     monitoring_history(conn,event["device_id"],state,event["event_type"],reported_at,
                                        "event:" + event["event_id"],applied)
                 if applied and "physical_muted" in event.get("details",{}):

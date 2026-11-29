@@ -126,7 +126,8 @@ HISTORY = {
     "connectivity": ("device_status_history","status_id","status,source,changed_at,recorded_at"),
     "monitoring": ("monitoring_history","history_id","state,source,reported_at,recorded_at,applied"),
     "commands": ("device_commands","sequence",
-                 "command_id,action,status,requested_at,delivered_at,finished_at"),
+                 "command_id,action,CASE WHEN status = 'pending' AND expires_at <= clock_timestamp() "
+                 "THEN 'expired' ELSE status END AS status,requested_at,delivered_at,finished_at"),
     "logs": ("system_logs","log_id","code,level,message,recorded_at"),
 }
 

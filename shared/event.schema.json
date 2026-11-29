@@ -48,7 +48,7 @@
         "role": {"enum": ["alert","evidence"]},
         "value": {"type": "number","minimum": 0,"maximum": 1000000000000},
         "threshold": {"type": "number","minimum": 0,"maximum": 1000000000000},
-        "unit": {"enum": ["s","count","fraction"]},
+        "unit": {"enum": ["s","count","impacts","fraction"]},
         "started_at": {"type": "string","format": "date-time","maxLength": 40},
         "stage": {"type": "integer","minimum": 1,"maximum": 2},
         "window_s": {"type": "number","minimum": 0,"maximum": 3155760000},

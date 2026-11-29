@@ -72,7 +72,7 @@ def list_events(req: func.HttpRequest) -> func.HttpResponse:
     try:
         user = get_session_account(session_token(req))
     except (Error, RuntimeError):
-        logging.exception("Could not check dashboard session")
+        logging.error("session_lookup_failed")
         return _json({"error": "account service unavailable; try again later"}, 503)
     if user is None:
         return _json({"error": "please log in"}, 401)
@@ -120,7 +120,7 @@ def list_events(req: func.HttpRequest) -> func.HttpResponse:
             alerts_only=alerts_only == "true", cursor=cursor,event_type=event_type,**dates,
         )
     except (Error, RuntimeError):
-        logging.exception("Could not retrieve events")
+        logging.error("event_lookup_failed")
         return _json({"error": "events could not be loaded; retry later"}, 503)
     return _json(page)
 
