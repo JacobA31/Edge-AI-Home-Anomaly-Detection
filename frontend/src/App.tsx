@@ -8,10 +8,12 @@ import AuthForm from "./components/AuthForm";
 import AlertHistoryPage from "./components/AlertHistoryPage";
 import DeviceDashboard from "./components/DeviceDashboard";
 import ConsentPage from "./components/ConsentPage";
+import DeviceMonitoringPage from "./components/DeviceMonitoringPage";
 import "./App.css";
 
 function CaregiverApp() {
   const historyPage = window.location.pathname.replace(/\/$/, "") === "/history";
+  const monitoringPage = window.location.pathname.replace(/\/$/,"") === "/devices";
   const [user, setUser] = useState<Account | null>(null);
   const [checking, setChecking] = useState(true);
   const [sessionError, setSessionError] = useState("");
@@ -47,9 +49,11 @@ function CaregiverApp() {
   }
 
   return (
-    <main>
-      <h1>E3 Caregiver Dashboard</h1>
-      <p><a href="/consent" className="button-link">Monitoring consent</a></p>
+    <main id="main-content">
+      <a className="skip-link" href="#page-content">Skip to content</a>
+      <header className="app-header"><div className="brand"><span className="brand-mark" aria-hidden="true">E3</span>
+        <div><p className="eyebrow">Caregiver workspace</p><h1>Home monitoring</h1></div></div>
+        <a href="/consent" className="button-link">Monitoring consent</a></header>
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
       {checking ? <p role="status">Checking your login…</p> : !user ? (
         <AuthForm notice={notice} onLogin={(account) => {
@@ -65,16 +69,19 @@ function CaregiverApp() {
             <button onClick={signOut} disabled={loggingOut}>{loggingOut ? "Logging out…" : "Log out"}</button>
           </div>
           <nav className="page-navigation" aria-label="Main navigation">
-            <a href="/" aria-current={!historyPage ? "page" : undefined}>Dashboard</a>
+            <a href="/" aria-current={!historyPage && !monitoringPage ? "page" : undefined}>Dashboard</a>
+            <a href="/devices" aria-current={monitoringPage ? "page" : undefined}>Device monitoring</a>
             <a href="/history" aria-current={historyPage ? "page" : undefined}>Alert history</a>
           </nav>
-          {showAccount ? <AccountPanel key={user.account_id} user={user} onUpdate={(updated) => {
+          <div id="page-content" tabIndex={-1}>{showAccount ? <AccountPanel key={user.account_id} user={user} onUpdate={(updated) => {
             setUser((previous) => previous?.account_id === updated.account_id ? updated : previous);
           }}
             onSignedOut={signedOut} /> : historyPage ? <AlertHistoryPage onSignedOut={signedOut} />
-              : <DeviceDashboard onSignedOut={signedOut} />}
+              : monitoringPage ? <DeviceMonitoringPage onSignedOut={signedOut} />
+                : <DeviceDashboard onSignedOut={signedOut} />}</div>
         </>
       )}
+      <footer className="app-footer">E3 capstone prototype · Supports caregiver review · No automatic emergency calls</footer>
     </main>
   );
 }
