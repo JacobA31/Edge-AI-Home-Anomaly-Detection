@@ -57,6 +57,7 @@ export default function DeviceMonitoringPage({ onSignedOut }: { onSignedOut: (me
   const [count,setCount] = useState(20);
   const [hasMore,setHasMore] = useState(false);
   const [loading,setLoading] = useState(true);
+  const [loadingHistory,setLoadingHistory] = useState(false);
   const [error,setError] = useState("");
   const [revision,setRevision] = useState(0);
   const refresh = () => setRevision((value) => value + 1);
@@ -89,7 +90,7 @@ export default function DeviceMonitoringPage({ onSignedOut }: { onSignedOut: (me
         if (err instanceof ApiError && err.status === 401) onSignedOut("Please log in again.");
         else setError(err instanceof Error ? err.message : "Could not load device monitoring.");
       } finally {
-        if (!cancelled) { setLoading(false); timer = setTimeout(load,15000); }
+        if (!cancelled) { setLoading(false); setLoadingHistory(false); timer = setTimeout(load,15000); }
       }
     }
     void load();
@@ -136,17 +137,21 @@ export default function DeviceMonitoringPage({ onSignedOut }: { onSignedOut: (me
           <p className="history-caption">Statistics since {new Date(stats.stats.window_start).toLocaleString()}.
             Uptime estimates communication availability using check-ins; unknown time is excluded.
             History began {new Date(stats.tracking_started_at).toLocaleString()}.</p>
-          <section className="account-card">
+          <section className="account-card" aria-busy={loadingHistory}>
             <label>History category<select value={kind} onChange={(e) => {
-              setKind(e.target.value as HistoryKind); setCount(20); setItems([]); setLoading(true);
+              setKind(e.target.value as HistoryKind); setCount(20); setItems([]); setHasMore(false);
+              setLoadingHistory(true);
             }}>{Object.entries(labels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <h3>{labels[kind]} history</h3>
             <p className="history-caption">Newest records first. Times use your local timezone.
               {kind === "notifications" && " Read-only caregivers see their own email submissions."}</p>
+            {loadingHistory && <p role="status">Loading history records…</p>}
             {items.length ? <ol className="timeline">{items.map((item) =>
               <HistoryEntry key={item.id} item={item} kind={kind} />)}</ol>
-              : <p role="status">No {labels[kind].toLowerCase()} records yet.</p>}
-            {hasMore && <button className="secondary" onClick={() => setCount((value) => value + 20)}>Load older records</button>}
+              : !loadingHistory && <p role="status">No {labels[kind].toLowerCase()} records yet.</p>}
+            {hasMore && <button className="secondary" disabled={loadingHistory} onClick={() => {
+              setLoadingHistory(true); setCount((value) => value + 20);
+            }}>{loadingHistory ? "Loading older records…" : "Load older records"}</button>}
           </section>
         </>}
       </>}
