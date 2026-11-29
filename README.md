@@ -45,6 +45,9 @@ Every workflow can also be started by hand from the **Actions** tab (`workflow_d
 First-time GitHub and Azure setup: **[docs/SETUP.md](docs/SETUP.md)**.
 How we work (branches, PRs, commits): **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
+Monitoring expansion: **[setup, testing and edge coordination](docs/monitoring-setup.md)**.
+Start here before provisioning event credentials or deploying migrations 008–011.
+
 Run each part locally:
 
 | Part      | Commands |

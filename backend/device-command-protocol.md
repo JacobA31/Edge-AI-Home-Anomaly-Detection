@@ -6,12 +6,16 @@ does not mean that monitoring changed. No edge execution code is added by this f
 
 ## Provisioning
 
-Apply migrations through `007_monitoring_consent` first. From `backend/`, with the virtual
+Apply migrations through `011_notification_history` first. From `backend/`, with the virtual
 environment active, the database operator runs:
 
 ```sh
 python3 -m device_commands provision pi-livingroom-01
 ```
+
+Coordinate the sender update before provisioning on a live Pi: provisioning disables
+the legacy event route for that device. See [monitoring setup](../docs/monitoring-setup.md).
+The same token authenticates `POST /api/device-events/{device_id}` and control routes.
 
 Save the printed control token privately on that specific Pi. Only its SHA-256
 hash is stored by the server. Re-running this command rotates the token, immediately
