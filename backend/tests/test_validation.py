@@ -29,6 +29,16 @@ def test_rejects_extra_fields_such_as_audio():
         validate_event(event)
 
 
+@pytest.mark.parametrize("details",[{"audio": "secret"},{"transcript": "private words"},
+                                    {"value": [1,2,3]},{"kind": {"audio": "secret"}},
+                                    {"label": "a" * 1000},{"value": float("nan")},
+                                    {"value": float("inf")}])
+def test_rejects_prohibited_and_unbounded_metadata(details):
+    with pytest.raises(EventValidationError) as exc:
+        validate_event(sample() | {"details": details})
+    assert "private words" not in str(exc.value)
+
+
 def test_migrations_are_numbered():
     names = [p.stem for p in sorted(MIGRATIONS_DIR.glob("*.sql"))]
     assert names, "expected at least one migration"
