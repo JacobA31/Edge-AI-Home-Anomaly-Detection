@@ -26,13 +26,36 @@
     "elapsed_seconds": {
       "type": "number",
       "minimum": 0,
+      "maximum": 3155760000,
       "description": "Seconds since detection at the time the event was sent"
     },
     "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
     "details": {
       "type": "object",
       "description": "Small extra info, e.g. {\"label\": \"thud\"}. Never audio or transcripts.",
-      "maxProperties": 10
+      "maxProperties": 10,
+      "additionalProperties": false,
+      "properties": {
+        "monitoring_state": {"enum": ["active","muted","unknown"]},
+        "physical_muted": {"type": "boolean"},
+        "audio_active": {"type": "boolean"},
+        "frames_processed": {"type": "integer","minimum": 0,"maximum": 9007199254740991},
+        "dropped_samples": {"type": "integer","minimum": 0,"maximum": 9007199254740991},
+        "input_overflows": {"type": "integer","minimum": 0,"maximum": 9007199254740991},
+        "label": {"enum": ["thud","fall","impact","water","appliance","silence"]},
+        "followed_by_silence": {"type": "boolean"},
+        "kind": {"enum": ["prolonged_water","prolonged_appliance","repeated_impacts","sustained_unusual_sound","post_impact_silence","post_impact_inactivity"]},
+        "role": {"enum": ["alert","evidence"]},
+        "value": {"type": "number","minimum": 0,"maximum": 1000000000000},
+        "threshold": {"type": "number","minimum": 0,"maximum": 1000000000000},
+        "unit": {"enum": ["s","count","fraction"]},
+        "started_at": {"type": "string","format": "date-time","maxLength": 40},
+        "stage": {"type": "integer","minimum": 1,"maximum": 2},
+        "window_s": {"type": "number","minimum": 0,"maximum": 3155760000},
+        "period": {"type": "string","pattern": "^[a-z_]{1,24}$"},
+        "trigger": {"type": "string","pattern": "^[a-z_]{1,32}$"},
+        "timing_run_id": {"type": "string","format": "uuid"}
+      }
     }
   }
 }

@@ -11,6 +11,7 @@ from datetime import datetime
 import azure.functions as func
 from psycopg import Error
 
+from api.device_commands import pi_endpoint
 from db.accounts import get_session_account
 from db.devices import DeviceError
 from db.events import get_events, save_event
@@ -23,6 +24,20 @@ bp = func.Blueprint()
 
 @bp.route(route="events", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 def post_event(req: func.HttpRequest) -> func.HttpResponse:
+    return receive_event(req)
+
+
+@bp.route(route="device-events/{device_id}",methods=["POST"],auth_level=func.AuthLevel.ANONYMOUS)
+@pi_endpoint
+def post_device_event(req: func.HttpRequest,token: str) -> func.HttpResponse:
+    return receive_event(req,token)
+
+
+def receive_event(req: func.HttpRequest,token: str | None = None) -> func.HttpResponse:
+    if len(req.get_body()) > 8192:
+        return _json({"error": "event exceeds the 8 KiB limit"},413)
+    if req.headers.get("content-type","").split(";")[0].strip().lower() != "application/json":
+        return _json({"error": "body must be application/json"},415)
     try:
         event = req.get_json()
         # Python's JSON decoder also accepts NaN/Infinity, which are not valid JSON.
@@ -35,15 +50,17 @@ def post_event(req: func.HttpRequest) -> func.HttpResponse:
     except EventValidationError as exc:
         return _json({"error": str(exc)}, 422)
 
+    if token is not None and event["device_id"] != req.route_params["device_id"]:
+        return _json({"error": "event device does not match credential scope"},403)
+
     try:
-        inserted = save_event(event)
+        inserted = save_event(event,token)
     except DeviceError as exc:
         return _json({"error": str(exc)}, exc.status)
     except (Error, RuntimeError):
-        logging.exception("Could not save event %s", event["event_id"])
+        logging.error("event_save_failed")
         return _json({"error": "event could not be saved; retry later"}, 503)
 
-    logging.info("%s event %s", "Saved" if inserted else "Already saved", event["event_id"])
     return _json(
         {"status": "accepted" if inserted else "duplicate", "event_id": event["event_id"]},
         202 if inserted else 200,
