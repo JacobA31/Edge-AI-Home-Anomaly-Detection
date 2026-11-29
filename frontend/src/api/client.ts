@@ -30,9 +30,14 @@ export interface AlertPage {
   next_cursor: string | null;
 }
 
-export async function fetchAlerts(limit: number, cursor?: string, deviceId?: string): Promise<AlertPage> {
+export interface AlertFilters { type?: string; since?: string; until?: string }
+
+export async function fetchAlerts(limit: number,cursor?: string,deviceId?: string,filters: AlertFilters = {}): Promise<AlertPage> {
   const params = new URLSearchParams({ alerts_only: "true", limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
   if (deviceId) params.set("device_id", deviceId);
+  if (filters.type) params.set("event_type",filters.type);
+  if (filters.since) params.set("since",filters.since);
+  if (filters.until) params.set("until",filters.until);
   return apiRequest<AlertPage>(`/events?${params}`);
 }
