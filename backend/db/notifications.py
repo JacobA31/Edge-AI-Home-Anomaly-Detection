@@ -6,6 +6,7 @@ from psycopg.rows import dict_row
 
 from db.connection import get_connection
 from notification_email import DeliveryError, build_message, email_mode, submit_smtp
+from system_log import record_log
 
 MAX_ATTEMPTS = 6
 
@@ -68,6 +69,13 @@ def _finish(conn, job: dict, status: str, error: str | None = None, message=None
          message.get_content() if message is not None else None,
          job["notification_id"], job["claim_token"]),
     )
+    conn.execute(
+        "INSERT INTO notification_attempts(notification_id,status,reason) VALUES (%s,%s,%s)",
+        (job["notification_id"],status,error),
+    )
+    if status in {"pending","failed","uncertain"}:
+        record_log(conn,job["device_id"],"notification_" + status,
+                   f"email:{job['notification_id']}:{job['manual_retry_count']}:{job['attempt_count']}")
 
 
 def process_claim(claim: tuple, mode: str, settings=None) -> str:
