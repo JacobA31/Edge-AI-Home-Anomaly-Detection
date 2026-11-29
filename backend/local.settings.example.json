@@ -5,6 +5,7 @@
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
     "AUTH_ALLOWED_ORIGINS": "http://localhost:5173",
     "DEVICE_OFFLINE_AFTER_SECONDS": "270",
+    "ALLOW_LEGACY_DEVICE_EVENTS": "true",
     "EMAIL_MODE": "preview",
     "DASHBOARD_URL": "http://localhost:5173",
     "SMTP_HOST": "",

@@ -45,7 +45,7 @@ def list_devices(account_id: str) -> list[dict]:
     with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             "SELECT d.device_id, d.room, m.role, d.last_seen_at, "
-            "d.monitoring_state, d.monitoring_updated_at, "
+            "d.monitoring_state, d.monitoring_updated_at,d.physical_muted, "
             + ", ".join("d." + field for field in POLICY_FIELDS) + " "
             "FROM devices d "
             "JOIN device_memberships m ON m.device_id = d.device_id "

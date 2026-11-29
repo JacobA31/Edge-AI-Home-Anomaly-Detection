@@ -9,7 +9,9 @@ from psycopg.rows import dict_row
 from db.connection import get_connection
 from db.consent import device_policy, require_consent
 from db.devices import DeviceError, require_manager
+from db.monitoring import mark_seen
 from security import token_hash
+from system_log import monitoring_history, record_log
 
 
 def public_command(row: dict | None) -> dict | None:
@@ -53,6 +55,9 @@ def request_command(device_id: str, account_id: str, action: str) -> tuple[dict,
         require_manager(conn, device_id, account_id)
         if action == "resume":
             require_consent(conn, device_id)
+            if conn.execute("SELECT physical_muted FROM devices WHERE device_id = %s",
+                            (device_id,)).fetchone()[0] is True:
+                raise DeviceError("the resident's physical mute must be released on the device",409)
         if not conn.execute(
             "SELECT 1 FROM device_control_credentials WHERE device_id = %s", (device_id,),
         ).fetchone():
@@ -73,7 +78,9 @@ def request_command(device_id: str, account_id: str, action: str) -> tuple[dict,
                 "SELECT %s, device_id, %s, %s, consent_version FROM devices WHERE device_id = %s "
                 "RETURNING *", (uuid4(), account_id, action, device_id),
             )
-            return public_command(cursor.fetchone()), True
+            command = public_command(cursor.fetchone())
+            record_log(conn,device_id,"command_requested","request:" + command["command_id"])
+            return command, True
 
 
 def provision_token(device_id: str) -> str:
@@ -92,7 +99,7 @@ def provision_token(device_id: str) -> str:
     return token
 
 
-def authenticate_device(conn, device_id: str, token: str) -> None:
+def authenticate_device(conn, device_id: str, token: str,touch: bool = True) -> None:
     # Authenticate before locking so unauthenticated callers cannot hold the
     # device lock. Recheck after locking to serialize with credential rotation.
     query = "SELECT 1 FROM device_control_credentials WHERE device_id = %s AND token_hash = %s"
@@ -102,7 +109,8 @@ def authenticate_device(conn, device_id: str, token: str) -> None:
     conn.execute("SELECT 1 FROM devices WHERE device_id = %s FOR UPDATE", (device_id,))
     if not conn.execute(query, params).fetchone():
         raise DeviceError("invalid device control credential", 401)
-    conn.execute("UPDATE devices SET last_seen_at = clock_timestamp() WHERE device_id = %s", (device_id,))
+    if touch:
+        mark_seen(conn,device_id)
 
 
 def pick_up(device_id: str, token: str) -> dict:
@@ -135,6 +143,11 @@ def acknowledge(device_id: str, token: str, command_id: str,
             row = cursor.fetchone()
             if row is None:
                 raise DeviceError("command not found", 404)
+            status = "completed" if succeeded else "failed"
+            if row["status"] == status:
+                return public_command(row)
+            if row["status"] != "delivered":
+                raise DeviceError("command cannot be acknowledged in its current state",409)
             current_policy = device_policy(conn, device_id)
             if row["action"] == "resume" and succeeded and (
                 not current_policy["monitoring_allowed"]
@@ -142,11 +155,10 @@ def acknowledge(device_id: str, token: str, command_id: str,
                 or not current_policy["device_confirmed"]
             ):
                 raise DeviceError("collect and confirm current consent before resuming monitoring", 409)
-            status = "completed" if succeeded else "failed"
-            if row["status"] == status:
-                return public_command(row)  # A lost acknowledgement response is safe to retry.
-            if row["status"] != "delivered":
-                raise DeviceError("command cannot be acknowledged in its current state", 409)
+            if row["action"] == "resume" and succeeded and conn.execute(
+                "SELECT physical_muted FROM devices WHERE device_id = %s",(device_id,),
+            ).fetchone()[0] is True:
+                raise DeviceError("physical mute is still reported; confirm its release first",409)
             cursor.execute(
                 "UPDATE device_commands SET status = %s, finished_at = clock_timestamp() "
                 "WHERE command_id = %s RETURNING *", (status, command_id),
@@ -157,19 +169,23 @@ def acknowledge(device_id: str, token: str, command_id: str,
             reported_at = max(row["delivered_at"], datetime.now(UTC) - timedelta(seconds=elapsed_seconds))
             if succeeded:
                 state = "muted" if row["action"] == "mute" else "active"
-                conn.execute(
+                applied = conn.execute(
                     "UPDATE devices SET monitoring_state = %s, monitoring_updated_at = %s "
                     "WHERE device_id = %s AND "
-                    "(monitoring_updated_at IS NULL OR monitoring_updated_at <= %s)",
+                    "(monitoring_updated_at IS NULL OR monitoring_updated_at <= %s) RETURNING device_id",
                     (state, reported_at, device_id, reported_at),
-                )
+                ).fetchone() is not None
             else:
                 # A failed operation may have partially affected the microphone.
                 # Keep a newer explicit Pi report if one has already arrived.
-                conn.execute(
+                state = "unknown"
+                applied = conn.execute(
                     "UPDATE devices SET monitoring_state = 'unknown', monitoring_updated_at = %s "
                     "WHERE device_id = %s AND "
-                    "(monitoring_updated_at IS NULL OR monitoring_updated_at <= %s)",
+                    "(monitoring_updated_at IS NULL OR monitoring_updated_at <= %s) RETURNING device_id",
                     (reported_at, device_id, reported_at),
-                )
+                ).fetchone() is not None
+            monitoring_history(conn,device_id,state,"command",reported_at,"command:" + command_id,applied)
+            record_log(conn,device_id,"command_completed" if succeeded else "command_failed",
+                       "result:" + command_id)
             return result

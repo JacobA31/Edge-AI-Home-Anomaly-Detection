@@ -49,7 +49,7 @@ def pi_endpoint(handler):
         except DeviceError as exc:
             return response({"error": str(exc)}, exc.status)
         except (Error, RuntimeError):
-            logging.exception("Device command request could not be completed")
+            logging.error("device_control_request_failed")
             return response({"error": "device control service unavailable; try again later"}, 503)
     # Azure must bind only the request, not the internal credential argument.
     wrapped.__name__ = handler.__name__

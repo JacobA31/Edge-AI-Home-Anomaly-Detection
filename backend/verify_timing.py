@@ -26,6 +26,7 @@ from psycopg.rows import dict_row
 from consent_disclosure import DISCLOSURE_VERSION
 from db import accounts, consent, devices
 from db.connection import get_connection
+from db.device_commands import provision_token
 from security import hash_password, token_hash
 
 REPORTS = Path(__file__).resolve().parent / "reports" / "timing"
@@ -55,10 +56,13 @@ class NoRedirect(HTTPRedirectHandler):
         raise RuntimeError("local timing requests must not redirect")
 
 
-def request(base: str, path: str, body: dict | None = None, token: str | None = None) -> tuple[int, dict]:
+def request(base: str,path: str,body: dict | None = None,token: str | None = None,
+            device_token: str | None = None) -> tuple[int,dict]:
     headers = {"Accept": "application/json"}
     if token:
         headers["Cookie"] = "e3_session=" + token
+    if device_token:
+        headers["Authorization"] = "Bearer " + device_token
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -73,7 +77,7 @@ def request(base: str, path: str, body: dict | None = None, token: str | None = 
         raise RuntimeError("could not read the local backend; check that func start is running") from exc
 
 
-def create_fixture(run: dict) -> tuple[str, str]:
+def create_fixture(run: dict) -> tuple[str,str,str]:
     suffix = UUID(run["run_id"]).hex
     password = secrets.token_urlsafe(24)
     stored = hash_password(password)
@@ -89,7 +93,7 @@ def create_fixture(run: dict) -> tuple[str, str]:
     token = accounts.create_session(account["account_id"], account["email"], stored)
     if token is None:
         raise RuntimeError("could not create the temporary timing session")
-    return password, token
+    return password,token,provision_token(run["fixture"]["device_id"])
 
 
 def cleanup(run: dict) -> None:
@@ -128,7 +132,7 @@ def notification_results(run: dict) -> dict:
         return {str(row["event_id"]): row for row in cursor.fetchall()}
 
 
-def collect(run: dict, token: str, samples: int) -> None:
+def collect(run: dict,token: str,samples: int,device_token: str) -> None:
     start = time.monotonic()
     wall_start = time.time()
     # Different phases relative to the dashboard's 5s poll and worker's 10s tick.
@@ -151,7 +155,8 @@ def collect(run: dict, token: str, samples: int) -> None:
                       "post_status": None, "first_api_seconds": None, "notification": None}
             run["samples"].append(sample)
             try:
-                sample["post_status"], _ = request(run["backend_url"], "/events", event)
+                path = "/device-events/" + run["fixture"]["device_id"]
+                sample["post_status"],_ = request(run["backend_url"],path,event,device_token=device_token)
             except RuntimeError as exc:
                 sample["post_error"] = str(exc)
             next_sample += 1
@@ -190,6 +195,30 @@ def collect(run: dict, token: str, samples: int) -> None:
             if done and time.monotonic() >= start + offsets[-1] + 12:
                 break
         time.sleep(.25)
+
+
+def collect_recovery(run: dict,device_token: str) -> None:
+    queued = []
+    for _ in range(3):
+        queued.append({"event_id": str(uuid4()),"device_id": run["fixture"]["device_id"],
+                       "event_type": "fall","room": "Timing test (simulated)",
+                       "detected_at": datetime.now(UTC).isoformat(),"elapsed_seconds": 0})
+    # hold synthetic events locally before allowing transmission
+    time.sleep(1)
+    restored = time.monotonic()
+    run["queue_recovery"] = []
+    for event in queued:
+        detected = datetime.fromisoformat(event["detected_at"])
+        event["elapsed_seconds"] = (datetime.now(UTC) - detected).total_seconds()
+        sample = {"event_id": event["event_id"],"accepted_seconds_after_restore": None}
+        run["queue_recovery"].append(sample)
+        try:
+            status,_ = request(run["backend_url"],"/device-events/" + event["device_id"],event,
+                               device_token=device_token)
+            if status == 202:
+                sample["accepted_seconds_after_restore"] = time.monotonic() - restored
+        except RuntimeError:
+            pass
 
 
 def timed_status(values: list[float | None], budget: float) -> dict:
@@ -249,6 +278,9 @@ def summarize(run: dict, browser: dict | None = None) -> dict:
         "notification_preview_only": timed_status(preview_values, 30),
         "email_service_submission": {"status": "NOT_MEASURED", "budget_seconds": 30,
                                      "reason": "Preview completion does not measure SMTP or inbox delivery."},
+        "simulated_queue_recovery": timed_status(
+            [item["accepted_seconds_after_restore"] for item in run.get("queue_recovery",[])]
+            + [None] * (3 - len(run.get("queue_recovery",[]))),60),
         "full_pi_to_cloud_targets": "NOT_VERIFIED",
     }
 
@@ -269,7 +301,7 @@ def run_check(args) -> None:
            "backend_url": base, "frontend_url": frontend, "requested_samples": args.samples, "samples": []}
     path = REPORTS / f"run-{run['run_id']}.json"
     try:
-        password, token = create_fixture(run)
+        password,token,device_token = create_fixture(run)
         # Save a credential-free manifest early so an interrupted run can also
         # be cleaned up explicitly using its report file.
         REPORTS.mkdir(parents=True, exist_ok=True)
@@ -282,7 +314,8 @@ def run_check(args) -> None:
         print(f"Temporary email: {run['fixture']['email']}\nTemporary password: {password}")
         print("Log in using this fictional account. Keep that tab active; do not refresh during measurement.")
         input("Press Enter once its Local timing check panel says Ready: ")
-        collect(run, token, args.samples)
+        collect(run,token,args.samples,device_token)
+        collect_recovery(run,device_token)
         run["summary_without_browser"] = summarize(run)
         path.write_text(json.dumps(run, indent=2) + "\n")
         print(f"Backend report: {path}")

@@ -44,13 +44,16 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ vars.AZURE_FUNCTIONAPP_URL }}
 
+      - name: Test frontend behavior
+        run: npm test
+
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-dist
           path: frontend/dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment: production
@@ -69,3 +72,16 @@ jobs:
           api_location: ""   # our API is the separate Function App in backend/
           skip_app_build: true
           skip_api_build: true
+
+      - name: Smoke test frontend routes
+        env:
+          SITE_URL: ${{ vars.AZURE_STATIC_WEBAPP_URL }}
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "::warning::Set AZURE_STATIC_WEBAPP_URL to enable frontend smoke checks"
+            exit 0
+          fi
+          for path in / /devices /history /consent; do
+            curl --fail --silent --show-error --retry 5 --retry-delay 10 \
+              "$SITE_URL$path" | grep -q '<div id="root"></div>' || exit 1
+          done

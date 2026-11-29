@@ -1,0 +1,1 @@
+ALTER TABLE email_notifications ADD COLUMN history_id BIGSERIAL NOT NULL UNIQUE;

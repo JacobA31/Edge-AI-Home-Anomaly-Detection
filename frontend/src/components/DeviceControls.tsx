@@ -47,7 +47,7 @@ export default function DeviceControls({ device, onChanged, onSignedOut }: {
         <button type="button" className="secondary" disabled={busy || outstanding || !device.controls_configured}
           onClick={() => void request("mute")}>Mute monitoring</button>
         <button type="button" className="secondary" disabled={busy || outstanding || !device.controls_configured
-          || !device.consent.monitoring_allowed}
+          || !device.consent.monitoring_allowed || device.physical_muted === true}
           onClick={() => void request("resume")}>Resume monitoring</button>
       </div>
       <p className="device-status-note">
@@ -58,6 +58,7 @@ export default function DeviceControls({ device, onChanged, onSignedOut }: {
       {!device.consent.monitoring_allowed && <p className="device-status-note">
         Resume requires the person’s consent. Mute/resume controls cannot give or restore that permission.
       </p>}
+      {device.physical_muted === true && <p className="device-status-note">Physical mute is on. It must be released on the device before remote resume.</p>}
       {outstanding && device.connection_status !== "online"
         && <p className="device-status-note">The device is offline. A remote request cannot change it while disconnected.</p>}
       {error && <p className="error" role="alert">{error}</p>}

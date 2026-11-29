@@ -40,5 +40,12 @@ pytest                                                # tests
 Send a test event:
 
 ```bash
-curl -X POST http://localhost:7071/api/events -H "Content-Type: application/json" -d @../shared/sample-event.json
+curl -X POST http://localhost:7071/api/device-events/DEVICE_ID \
+  -H "Authorization: Bearer $E3_DEVICE_TOKEN" \
+  -H "Content-Type: application/json" -d @synthetic-event.json
 ```
+
+Use a fresh event ID/time after consent, and the credential provisioned for that
+device. See [monitoring setup](../docs/monitoring-setup.md) for migrations, secure
+sender migration, history APIs, local tests, Azure settings and edge coordination.
+The older function-key route remains a coordinated migration path only.

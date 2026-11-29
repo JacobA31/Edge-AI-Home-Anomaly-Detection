@@ -52,6 +52,7 @@ export default function DevicePanel({ devices, onChanged, onSignedOut }: Props) 
         <article className="device-card" key={device.device_id}>
           <h3>{device.room}</h3>
           <p>{device.device_id}</p>
+          <a className="button-link" href={`/devices?device_id=${encodeURIComponent(device.device_id)}`}>View monitoring history</a>
           <DeviceStatus device={device} />
           <ConsentStatus consent={device.consent} />
           {!device.consent.first_granted_at && <p className="device-status-note">

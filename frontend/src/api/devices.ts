@@ -19,6 +19,7 @@ export interface Device {
   last_seen_at: string | null;
   monitoring_state: "active" | "muted" | "unknown";
   monitoring_updated_at: string | null;
+  physical_muted: boolean | null;
   offline_after_seconds: number;
   controls_configured: boolean;
   latest_command: DeviceCommand | null;

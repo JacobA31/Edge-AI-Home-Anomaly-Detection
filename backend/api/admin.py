@@ -21,6 +21,6 @@ def migrate(req: func.HttpRequest) -> func.HttpResponse:
     try:
         applied = apply_migrations()
     except Exception:  # report any failure back to the workflow
-        logging.exception("Migration failed")
+        logging.error("database_migration_failed")
         return func.HttpResponse(json.dumps({"error": "migration failed, see logs"}), status_code=500)
     return func.HttpResponse(json.dumps({"applied": applied}), mimetype="application/json")

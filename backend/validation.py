@@ -25,8 +25,12 @@ def _validator() -> Draft202012Validator:
 
 
 def validate_event(event: object) -> None:
+    try:
+        json.dumps(event,allow_nan=False)
+    except (ValueError,TypeError) as exc:
+        raise EventValidationError("event must contain finite JSON values") from exc
     errors = sorted(_validator().iter_errors(event), key=lambda e: list(e.path))
     if errors:
         first = errors[0]
         where = ".".join(str(p) for p in first.path) or "event"
-        raise EventValidationError(f"{where}: {first.message}")
+        raise EventValidationError(f"{where}: invalid or prohibited event metadata")
