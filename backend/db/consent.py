@@ -9,6 +9,7 @@ from consent_disclosure import DISCLOSURE, DISCLOSURE_VERSION
 from db.connection import get_connection
 from db.devices import DeviceError
 from security import token_hash
+from system_log import monitoring_history, record_log
 
 POLICY_FIELDS = (
     "consent_state", "consent_version", "consent_updated_at", "consent_text_version",
@@ -138,6 +139,7 @@ def change_consent(code: str, decision: str, expected_version: int,
             (device_id, current["version"] + 1, state, DISCLOSURE_VERSION,
              caregiver[0] if caregiver else None),
         )
+        record_log(conn,device_id,"consent_changed",f"consent:{device_id}:{current['version'] + 1}")
         return _details(conn, device_id)
 
 
@@ -172,4 +174,8 @@ def acknowledge_policy(device_id: str, token: str, version: int,
             "monitoring_updated_at = GREATEST(monitoring_updated_at, %s) WHERE device_id = %s",
             (version, reported_at, monitoring_state, reported_at, device_id),
         )
+        key = f"policy:{device_id}:{version}"
+        monitoring_history(conn,device_id,monitoring_state,"consent",reported_at,key,
+                           updated_at is None or updated_at <= reported_at)
+        record_log(conn,device_id,"consent_confirmed",key)
         return device_policy(conn, device_id)

@@ -1,5 +1,6 @@
 """Store Pi events and retrieve recent event history."""
 
+import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -9,14 +10,23 @@ from psycopg.types.json import Jsonb
 from alert_delivery import delivery_info
 from db.connection import get_connection
 from db.devices import DeviceError
+from db.monitoring import mark_seen
 from db.notifications import enqueue_alert
 from device_status import MAX_REPORT_AGE_SECONDS, monitoring_report
 from event_cursor import encode_cursor
+from system_log import monitoring_history
 
 
-def save_event(event: dict) -> bool:
+def save_event(event: dict,token: str | None = None) -> bool:
     """Return True for a new event, or False when its ID was already saved."""
     with get_connection() as conn:
+        if token is not None:
+            from db.device_commands import authenticate_device
+            authenticate_device(conn,event["device_id"],token,touch=False)
+        elif (os.environ.get("ALLOW_LEGACY_DEVICE_EVENTS","true").lower() != "true"
+              or conn.execute("SELECT 1 FROM device_control_credentials WHERE device_id = %s",
+                              (event["device_id"],)).fetchone()):
+            raise DeviceError("use the per-device event endpoint and credential",401)
         # A device must exist before its events can reference it. Both inserts
         # share a transaction, so a failed event does not leave a partial save.
         conn.execute(
@@ -65,10 +75,7 @@ def save_event(event: dict) -> bool:
         if row is not None:
             received_at = row[0]
             enqueue_alert(conn, event)
-            conn.execute(
-                "UPDATE devices SET last_seen_at = GREATEST(last_seen_at, %s) WHERE device_id = %s",
-                (received_at, event["device_id"]),
-            )
+            mark_seen(conn,event["device_id"])
             report = monitoring_report(event, received_at)
             if report is not None:
                 state, reported_at = report
@@ -81,14 +88,21 @@ def save_event(event: dict) -> bool:
                         (event["device_id"], reported_at, reported_at),
                     )
                     state = "unknown"
-                conn.execute(
+                previous = conn.execute(
+                    "SELECT monitoring_state FROM devices WHERE device_id = %s",(event["device_id"],),
+                ).fetchone()[0]
+                applied = conn.execute(
                     "UPDATE devices SET monitoring_state = %s, monitoring_updated_at = %s "
                     "WHERE device_id = %s AND (monitoring_updated_at IS NULL OR monitoring_updated_at < %s "
                     "OR (monitoring_updated_at = %s AND "
                     "CASE %s WHEN 'muted' THEN 2 WHEN 'unknown' THEN 1 ELSE 0 END > "
-                    "CASE monitoring_state WHEN 'muted' THEN 2 WHEN 'unknown' THEN 1 ELSE 0 END))",
+                    "CASE monitoring_state WHEN 'muted' THEN 2 WHEN 'unknown' THEN 1 ELSE 0 END)) "
+                    "RETURNING device_id",
                     (state, reported_at, event["device_id"], reported_at, reported_at, state),
-                )
+                ).fetchone() is not None
+                if previous != state or event["event_type"] != "heartbeat":
+                    monitoring_history(conn,event["device_id"],state,event["event_type"],reported_at,
+                                       "event:" + event["event_id"],applied)
     return row is not None
 
 
