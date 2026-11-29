@@ -55,6 +55,9 @@ def request_command(device_id: str, account_id: str, action: str) -> tuple[dict,
         require_manager(conn, device_id, account_id)
         if action == "resume":
             require_consent(conn, device_id)
+            if conn.execute("SELECT physical_muted FROM devices WHERE device_id = %s",
+                            (device_id,)).fetchone()[0] is True:
+                raise DeviceError("the resident's physical mute must be released on the device",409)
         if not conn.execute(
             "SELECT 1 FROM device_control_credentials WHERE device_id = %s", (device_id,),
         ).fetchone():
@@ -147,6 +150,10 @@ def acknowledge(device_id: str, token: str, command_id: str,
                 or not current_policy["device_confirmed"]
             ):
                 raise DeviceError("collect and confirm current consent before resuming monitoring", 409)
+            if row["action"] == "resume" and succeeded and conn.execute(
+                "SELECT physical_muted FROM devices WHERE device_id = %s",(device_id,),
+            ).fetchone()[0] is True:
+                raise DeviceError("physical mute is still reported; confirm its release first",409)
             status = "completed" if succeeded else "failed"
             if row["status"] == status:
                 return public_command(row)  # A lost acknowledgement response is safe to retry.

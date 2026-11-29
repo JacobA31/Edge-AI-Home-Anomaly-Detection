@@ -54,8 +54,11 @@ def save_event(event: dict,token: str | None = None) -> bool:
             # arbitrary monitoring details or scores while permission is absent.
             event = event.copy()
             event.pop("confidence", None)
-            state = event.get("details", {}).get("monitoring_state")
+            details = event.get("details",{})
+            state = details.get("monitoring_state")
             event["details"] = {"monitoring_state": state} if state in ("active", "muted", "unknown") else {}
+            if "physical_muted" in details:
+                event["details"]["physical_muted"] = details["physical_muted"]
         row = conn.execute(
             "INSERT INTO events "
             "(event_id, device_id, event_type, room, detected_at, elapsed_seconds, confidence, details) "
@@ -103,6 +106,9 @@ def save_event(event: dict,token: str | None = None) -> bool:
                 if previous != state or event["event_type"] != "heartbeat":
                     monitoring_history(conn,event["device_id"],state,event["event_type"],reported_at,
                                        "event:" + event["event_id"],applied)
+                if applied and "physical_muted" in event.get("details",{}):
+                    conn.execute("UPDATE devices SET physical_muted = %s WHERE device_id = %s",
+                                 (event["details"]["physical_muted"],event["device_id"]))
     return row is not None
 
 

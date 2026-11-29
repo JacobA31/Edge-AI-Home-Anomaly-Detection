@@ -32,6 +32,8 @@ def monitoring_report(event: dict, received_at: datetime) -> tuple[str, datetime
         state = event.get("details", {}).get("monitoring_state")
     else:
         return None
+    if event.get("details",{}).get("physical_muted") is True:
+        state = "muted"
     if not isinstance(state, str) or state not in {"active", "muted", "unknown"}:
         return None
     age = event["elapsed_seconds"]
